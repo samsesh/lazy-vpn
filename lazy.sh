@@ -348,7 +348,7 @@ menu_xray() {
             9)
                 if confirm_install "Hiddify"; then
                     print_info "Installing Hiddify..."
-                    bash -c "$(curl -Lfo- https://raw.githubusercontent.com/hiddify/hiddify-config/main/common/download_install.sh)"
+                    bash <(curl -fsSL https://raw.githubusercontent.com/hiddify/hiddify-config/main/common/download.sh)
                 fi
                 ;;
             10)
@@ -363,7 +363,7 @@ menu_xray() {
             11)
                 if confirm_install "Hi Hysteria"; then
                     print_info "Installing Hi Hysteria..."
-                    bash <(curl -fsSL https://git.io/hysteria.sh)
+                    bash <(curl -fsSL https://raw.githubusercontent.com/kaecho/Hi_Hysteria/main/server/install.sh)
                 fi
                 ;;
             12)
@@ -393,27 +393,9 @@ menu_xray() {
 menu_marzban() {
     print_info "Installing Marzban..."
     docker_check
-    mkdir -p /docker/marzban && cd /docker/marzban
-    wget -qO- https://github.com/Gozargah/Marzban-examples/releases/latest/download/multi-port.tar.gz | tar xz --xform 's/multi-port/marzban/'
-    cd marzban && docker compose pull
-    apt-get install -y socat cron &>/dev/null
-
-    read -r -p "Domain name: " domain || return 0
-    read -r -p "Email address: " email || return 0
-    read -r -p "Use TLS? (Y/n): " use_tls || return 0
-
-    if [[ "$use_tls" =~ ^[Yy]$ ]] || [[ -z "$use_tls" ]]; then
-        curl -sSL https://get.acme.sh | sh -s email="$email"
-        mkdir -p /var/lib/marzban/certs/
-        ~/.acme.sh/acme.sh --issue --standalone -d "$domain" \
-            --key-file /var/lib/marzban/certs/key.pem \
-            --fullchain-file /var/lib/marzban/certs/fullchain.pem
-        sed -i "s#VICORN_SSL_CERTFILE=.*#VICORN_SSL_CERTFILE=\"/var/lib/marzban/certs/fullchain.pem\"#" /docker/marzban/.env
-        sed -i "s#UVICORN_SSL_KEYFILE=.*#UVICORN_SSL_KEYFILE=\"/var/lib/marzban/certs/key.pem\"#" /docker/marzban/.env
-    fi
-
-    docker compose up -d
-    print_info "Marzban installed! Config: /docker/marzban"
+    # Upstream removed the multi-port example tarball; use the official Docker installer.
+    bash -c "$(curl -fsSL https://github.com/Gozargah/Marzban-scripts/raw/master/marzban.sh)" @ install
+    print_info "Marzban installed! Config: /opt/marzban (dashboard: http://<your-ip>:8000/dashboard/)"
 }
 
 # ─────────────────────────────────────────────────────
@@ -541,7 +523,7 @@ menu_openconnect() {
                 if confirm_install "OpenConnect"; then
                     print_info "Installing OpenConnect..."
                     mkdir -p "$TMP_ROOT" && cd "$TMP_ROOT"
-                    wget -N --no-check-certificate https://raw.githubusercontent.com/sfc9982/AnyConnect-Server/main/ocserv-en.sh
+                    wget -N "https://raw.githubusercontent.com/sfc9982/AnyConnect-Server/main/ocserv-en.sh"
                     chmod +x ocserv-en.sh && bash ocserv-en.sh
                 fi
                 ;;
@@ -763,9 +745,13 @@ _uninstall_all() {
     systemctl stop x-ui 2>/dev/null || true
     rm -rf /usr/local/x-ui /etc/x-ui
 
-    # Marzban
-    [[ -d /docker/marzban ]] && (cd /docker/marzban && docker compose down -v 2>/dev/null || true)
-    rm -rf /docker/marzban
+    # Marzban (old example path and current official path)
+    for dir in "$DOCKER_ROOT/marzban" /opt/marzban; do
+        if [[ -d "$dir" ]]; then
+            (cd "$dir" && docker compose down -v 2>/dev/null || true)
+            rm -rf "$dir"
+        fi
+    done
 
     # SoftEther
     vpnserver stop 2>/dev/null || true
@@ -851,10 +837,12 @@ menu_uninstall() {
                 ;;
             6)
                 print_info "Removing Marzban..."
-                if [[ -d /docker/marzban ]]; then
-                    (cd /docker/marzban && docker compose down -v 2>/dev/null || true)
-                    rm -rf /docker/marzban
-                fi
+                for dir in "$DOCKER_ROOT/marzban" /opt/marzban; do
+                    if [[ -d "$dir" ]]; then
+                        (cd "$dir" && docker compose down -v 2>/dev/null || true)
+                        rm -rf "$dir"
+                    fi
+                done
                 print_info "Marzban removed."
                 ;;
             7)
@@ -939,14 +927,20 @@ menu_xanmod() {
                     continue
                 fi
                 print_info "Installing XanMod kernel..."
-                install_pkg curl gnupg
-                curl -fsSL https://dl.xanmod.org/gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/xanmod.gpg
-                echo 'deb [signed-by=/usr/share/keyrings/xanmod.gpg] http://deb.xanmod.org releases main' | sudo tee /etc/apt/sources.list.d/xanmod-release.list
-                sudo apt update && sudo apt install -y linux-xanmod-edge-x64v3
+                codename="${VERSION_CODENAME:-unknown}"
+                if ! curl -fsSI "https://deb.xanmod.org/dists/$codename/Release" >/dev/null 2>&1; then
+                    print_error "XanMod publishes no packages for $codename; use Ubuntu 24.04 or newer."
+                    continue
+                fi
+                install_pkg curl gnupg ca-certificates
+                install -d -m 0755 /etc/apt/keyrings
+                curl -fsSL https://dl.xanmod.org/archive.key | gpg --dearmor --yes -o /etc/apt/keyrings/xanmod-archive-keyring.gpg
+                echo "deb [signed-by=/etc/apt/keyrings/xanmod-archive-keyring.gpg] http://deb.xanmod.org $codename main" > /etc/apt/sources.list.d/xanmod-release.list
+                apt-get update && apt-get install -y linux-xanmod-x64v3
                 print_success "XanMod installed. Reboot to activate."
                 read -r -p "Reboot now? [y/N]: " reboot_choice || return 0
                 if [[ "$reboot_choice" =~ ^[Yy]$ ]]; then
-                    sudo reboot
+                    reboot
                 fi
                 ;;
             *) print_error "Invalid option" ;;
@@ -961,20 +955,19 @@ menu_xanmod() {
 # ─────────────────────────────────────────────────────
 enable_bbr3() {
     print_info "Enabling BBR3..."
-    sudo apt update && sudo apt install -y linux-headers-generic linux-generic "linux-modules-extra-$(uname -r)"
-    echo "tcp_bbr" | sudo tee /etc/modules-load.d/bbr.conf
-    sudo modprobe tcp_bbr
-    sudo sysctl -w net.core.default_qdisc=fq
-    sudo sysctl -w net.ipv4.tcp_congestion_control=bbr
-    sudo tee -a /etc/sysctl.conf <<EOF
-net.core.default_qdisc = fq
-net.ipv4.tcp_congestion_control = bbr
-EOF
-    sudo sysctl -p
+    apt-get update && apt-get install -y linux-headers-generic linux-generic "linux-modules-extra-$(uname -r)"
+    echo "tcp_bbr" > /etc/modules-load.d/bbr.conf
+    modprobe tcp_bbr
+    sysctl -w net.core.default_qdisc=fq
+    sysctl -w net.ipv4.tcp_congestion_control=bbr
+    if ! grep -q '^net.ipv4.tcp_congestion_control' /etc/sysctl.conf; then
+        printf 'net.core.default_qdisc = fq\nnet.ipv4.tcp_congestion_control = bbr\n' >> /etc/sysctl.conf
+    fi
+    sysctl -p
     print_success "BBR3 enabled. Reboot to apply all changes."
     read -r -p "Reboot now? [y/N]: " reboot_choice || return 0
     if [[ "$reboot_choice" =~ ^[Yy]$ ]]; then
-        sudo reboot
+        reboot
     fi
 }
 
@@ -1210,9 +1203,9 @@ menu_vpn_servers() {
             8)
                 if confirm_install "X-Panel SSH"; then
                     print_info "Installing X-Panel SSH..."
-                    bash <(curl -Ls https://raw.githubusercontent.com/Alirezad07/X-Panel-SSH-User-Management/main/install.sh --ipv4)
-                    bash <(curl -Ls https://raw.githubusercontent.com/Alirezad07/X-Panel-SSH-User-Management/main/block_iran.sh --ipv4)
-                    bash <(curl -Ls https://raw.githubusercontent.com/Alirezad07/X-Panel-SSH-User-Management/master/fix-call.sh --ipv4)
+                    bash <(curl -fsSL https://raw.githubusercontent.com/xpanel-cp/XPanel-SSH-User-Management/master/install.sh) --ipv4
+                    bash <(curl -fsSL https://raw.githubusercontent.com/xpanel-cp/XPanel-SSH-User-Management/master/block_iran.sh) --ipv4
+                    bash <(curl -fsSL https://raw.githubusercontent.com/xpanel-cp/XPanel-SSH-User-Management/master/fix-call.sh) --ipv4
                 fi
                 ;;
             9) menu_censorship_resistance ;;
