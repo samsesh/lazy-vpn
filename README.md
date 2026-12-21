@@ -2,46 +2,63 @@
 
 > One-script VPN server setup — deploy, manage, and optimize your server with ease.
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Shell Script](https://img.shields.io/badge/Shell-Bash-brightgreen.svg)](https://www.gnu.org/software/bash/)
-[![Platform](https://img.shields.io/badge/Platform-Ubuntu%20%7C%20Debian%20%7C%20Arch-lightgrey.svg)]()
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/samsesh/lazy-vpn)](https://github.com/samsesh/lazy-vpn/commits)
+[![Stars](https://img.shields.io/github/stars/samsesh/lazy-vpn?style=social)](https://github.com/samsesh/lazy-vpn/stargazers)
+[![CI](https://github.com/samsesh/lazy-vpn/actions/workflows/ci.yml/badge.svg)](https://github.com/samsesh/lazy-vpn/actions/workflows/ci.yml)
+[![Shell: Bash](https://img.shields.io/badge/Shell-Bash-brightgreen.svg)](https://www.gnu.org/software/bash/)
+[![Platform: Ubuntu](https://img.shields.io/badge/Platform-Ubuntu%2022.04%20%7C%2024.04-orange.svg)](https://ubuntu.com/)
 
-## What is Lazy VPN?
+## What is Lazy VPN and what gap does it fill?
 
-Lazy VPN is an interactive Bash script that lets you install and configure popular VPN protocols and proxy tools on your server — all from a single menu. No manual steps, no copy-pasting commands. Just run the script and pick what you need.
-
-### Key Features
+Setting up a VPN or proxy server usually means collecting a dozen installer URLs, remembering which ports to open, and repeating the same post-install tuning by hand. Lazy VPN puts those installers, a service detector, and common server tools behind one interactive Bash menu. Nothing is installed until you pick an option and confirm.
 
 - **30+ VPN & proxy tools** in one menu
 - **Auto-detection** of existing VPN services before install
-- **Multi-distro** support (Ubuntu, Debian, Arch, Fedora, and more)
+- **Multi-distro** support (Ubuntu, Debian, Arch, Fedora, and more; Ubuntu is the primary target)
 - **Uninstaller** — remove any service cleanly
 - **Docker & non-Docker** options for most services
 - **Censorship resistance** tools (AmneziaWG 2.0, PasarGuard)
 - **System info** dashboard with IP, memory, and disk stats
 - **Color-coded** output with clean UI
 
-## Quick Start
+## Quick start
+
+Requirements: root access, internet connection, and a supported Ubuntu LTS server. The `HEAD` URL below always points at the repository's default branch, so it keeps working if the branch is renamed.
 
 ```bash
-bash <(curl -sSL https://github.com/samsesh/lazy-vpn/raw/Localhost/lazy.sh)
+curl -fsSL https://raw.githubusercontent.com/samsesh/lazy-vpn/HEAD/lazy.sh -o lazy.sh
+sudo bash lazy.sh
 ```
 
-### Recommended: Run with tmux
+### Recommended: run with tmux
 
 tmux keeps the session alive even if your SSH connection drops.
 
 ```bash
-tmux new -s lazy "bash <(curl -sSL https://github.com/samsesh/lazy-vpn/raw/Localhost/lazy.sh)"
+tmux new -s lazy
+curl -fsSL https://raw.githubusercontent.com/samsesh/lazy-vpn/HEAD/lazy.sh -o lazy.sh
+sudo bash lazy.sh
 ```
 
 If the connection is interrupted, reconnect with:
 
 ```bash
-tmux a -d -t lazy
+tmux attach -d -t lazy
 ```
 
-## Menu Structure
+## Supported systems
+
+| System | Status | Notes |
+|--------|--------|-------|
+| Ubuntu 24.04 LTS (noble) | Supported | Primary target; all options available |
+| Ubuntu 22.04 LTS (jammy) | Supported | XanMod kernel option is **not** available — upstream publishes no `jammy` packages |
+| Debian / Linux Mint / Pop!_OS | Best effort | Uses `apt-get`; installers from third parties may differ |
+| Arch / Fedora / openSUSE / Alpine | Best effort | Package detection only; most bundled installers target Debian/Ubuntu |
+
+Root privileges are required. A minimum of 1 GB RAM is recommended when using Docker-based panels.
+
+## Menu structure
 
 ```
 Main Menu
@@ -68,12 +85,13 @@ Main Menu
 │       ├── PasarGuard Node (one-click install)
 │       ├── AmneziaWG 2.0 (kernel module + setup guide)
 │       └── AmneziaVPN Client info
-└── 3) Quit
+└── 3) Censorship Resistance
+    └── 4) Quit
 ```
 
-## Supported Protocols & Tools
+## Supported protocols & tools
 
-### VPN Servers
+### VPN servers
 
 | Protocol | Options | Docker |
 |----------|---------|--------|
@@ -83,7 +101,7 @@ Main Menu
 | [OpenConnect](https://ocserv.dwww.org/) | Standard, Docker | Yes |
 | [SoftEther](https://www.softether.org/) | Standard | No |
 
-### Xray & Proxy Solutions
+### Xray & proxy solutions
 
 | Protocol | Variants | Docker |
 |----------|----------|--------|
@@ -95,9 +113,9 @@ Main Menu
 | [Juicity](https://github.com/samsesh/Juicity-Installer) | QUIC-based | No |
 | [ShadowSocksR](https://github.com/ShadowsocksR-Live/shadowsocksr-native) | SSR Native | No |
 | [NaiveProxy](https://github.com/yonggekkk/NaiveProxy-yg) | Chromium-based | No |
-| [Hi Hysteria](https://github.com/emptysuns/Hi_Hysteria) | UDP-based | No |
+| [Hi Hysteria](https://github.com/kaecho/Hi_Hysteria) | UDP-based | No |
 
-### Server Utilities & Proxies
+### Server utilities & proxies
 
 | Tool | Description | Docker |
 |------|-------------|--------|
@@ -108,11 +126,11 @@ Main Menu
 | [GOST](https://github.com/samsesh/gost) | Go Simple Tunnel | No |
 | [CFWarp](https://gitlab.com/rwkgyg/CFwarp/) | Cloudflare WARP | No |
 | WARP Proxy | Cloudflare WARP on port 4000 | No |
-| [X-Panel SSH](https://github.com/Alirezad07/X-Panel-SSH-User-Management) | SSH user management | No |
+| [X-Panel SSH](https://github.com/xpanel-cp/XPanel-SSH-User-Management) | SSH user management | No |
 | Telegram MTProxy | Telegram proxy | Yes |
 | SOCKS5/HTTP Proxy | 3proxy-based proxy server | Yes |
 
-## Censorship Resistance
+## Censorship resistance
 
 For environments with heavy DPI (Deep Packet Inspection) filtering:
 
@@ -131,45 +149,60 @@ Unified GUI censorship-resistant solution with decentralized architecture.
 
 - **[Panel](https://github.com/PasarGuard/panel)** — TypeScript-based GUI management panel (one-click Docker install)
 - **[Node](https://github.com/PasarGuard/node)** — Go-based decentralized access node (one-click install script)
-- **[Subscription Template](https://github.com/PasarGuard/subscription-template)** — Responsive multi-language subscription page
+- **[Subscription Template](https://github.com/PasarGuard/subscription-template)** — responsive multi-language subscription page
 
-### Other Anti-Censorship Tools
-
-- **[Hiddify](https://github.com/hiddify/hiddify-config/)** — Multi-protocol proxy with anti-censorship features
-- **[Xray Reality](https://github.com/sajjaddg/xray-reality)** — TLS-based transport that mimics real websites
+Other tools: [Hiddify](https://github.com/hiddify/hiddify-config/) (multi-protocol) and [Xray Reality](https://github.com/sajjaddg/xray-reality) (TLS transport that mimics real websites).
 
 ## Uninstaller
 
-Remove any installed VPN service cleanly:
+Remove any installed VPN service cleanly: WireGuard, OpenVPN, OpenConnect, X-UI / 3X-UI, Marzban, SoftEther, Hiddify, GOST, Docker, or **Remove ALL** for complete cleanup.
 
-- WireGuard, OpenVPN, OpenConnect
-- X-UI / 3X-UI
-- Marzban, SoftEther, Hiddify
-- Docker (full purge)
-- **Remove ALL** option for complete cleanup
+Default configuration paths are overridable with environment variables when launching the script:
 
-## System Requirements
+| Variable | Default | Used for |
+|----------|---------|----------|
+| `DOCKER_ROOT` | `/docker` | Docker-based install directories |
+| `TMP_ROOT` | `/tmp/lazy` | Temporary clone/download directory |
+| `PROXY_USER` / `PROXY_PASS` | `lazyvpn` / `lazyvpn` | SOCKS5/HTTP proxy defaults — change these before exposing the proxy |
 
-- **OS:** Ubuntu, Debian, Arch, Fedora, CentOS, openSUSE, Alpine (and derivatives)
-- **Privileges:** Root access required (`sudo`)
-- **Network:** Active internet connection
-- **Optional:** tmux recommended for stable SSH sessions
+## Troubleshooting
 
-## ToDo
+| Symptom | Fix |
+|---------|-----|
+| `This script must be run as root` | Re-run with `sudo bash lazy.sh` |
+| `Command not found` right after start | Install `curl`, `wget`, `git`; the script installs them automatically on `apt`-based systems |
+| `Invalid option` | Menu choices are numbers from the displayed list; press Enter after a selection |
+| Port conflict / service will not start | The menu lists ports in use before install; stop the conflicting service or choose another port |
+| Installer download fails | Upstream installer URLs change; check the project's issues and update the URL in `lazy.sh` |
+| XanMod install fails on Ubuntu 22.04 | Upstream has no `jammy` packages; use 24.04 or the stock/HWE kernel |
+| XanMod will not boot | Secure Boot must be disabled in BIOS/UEFI; the menu includes a status check |
+| BBR settings not active | Reboot after enabling, then check `sysctl -n net.ipv4.tcp_congestion_control` |
+| SSH dropped mid-install | Re-attach the tmux session with `tmux attach -d -t lazy` |
+| Need to undo an install | Server Info & Tools → Uninstall VPN Services |
 
-- [ ] Test on clean server
-- [ ] Add VPN config backup/export
-- [ ] Add server health check dashboard
+## Breaking changes
+
+- **2026-12-21**: XanMod now uses the official `archive.key` and per-codename APT repository; Ubuntu 22.04 (`jammy`) is no longer supported by that option upstream.
+- **2026-12-21**: Marzban uses the official installer (`/opt/marzban`) instead of the removed `multi-port` example tarball; the old domain/TLS prompts were dropped in favour of upstream's flow.
+- **2026-12-21**: Hi Hysteria, Hiddify, and X-Panel SSH installer URLs were updated to their current upstream locations (`git.io` is retired).
 
 ## Contributing
 
 Pull requests are welcome. For major changes, please open an issue first.
 
+1. Fork the repo and create a branch: `git checkout -b fix/my-change`.
+2. Edit only what your change needs; keep the script Bash + standard tools.
+3. Verify locally: `shellcheck lazy.sh` and `bash -n lazy.sh`.
+4. Commit with a conventional message (`fix:`, `docs:`, `ci:`, `chore:`).
+5. Open a PR using the template and describe how you tested it. The CI workflow runs shellcheck and syntax checks on every push and PR.
+
+Automated CI checks syntax and style; a full install matrix on clean 22.04/24.04 servers is not yet automated and is a good contribution area.
+
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE) — an OSI-approved copyleft license.
 
-## Related Projects
+## Related projects
 
 - [Ubuntu Optimizer](https://github.com/samsesh/Ubuntu-Optimizer)
 - [Best VPN list](https://github.com/stars/samsesh/lists/vpn)
