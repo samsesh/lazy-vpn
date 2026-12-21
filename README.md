@@ -85,8 +85,8 @@ Main Menu
 │       ├── PasarGuard Node (one-click install)
 │       ├── AmneziaWG 2.0 (kernel module + setup guide)
 │       └── AmneziaVPN Client info
-└── 3) Censorship Resistance
-    └── 4) Quit
+├── 3) Censorship Resistance (shortcut to the same menu)
+└── 4) Quit
 ```
 
 ## Supported protocols & tools
