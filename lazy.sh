@@ -89,7 +89,7 @@ check_os() {
             ;;
     esac
 
-    print_info "Detected: $PRETTY_NAME (package manager: $PKG_MANAGER)"
+    print_info "Detected: ${PRETTY_NAME:-$DISTRO} (package manager: $PKG_MANAGER)"
 }
 
 install_pkg() {
@@ -171,7 +171,7 @@ scan_vpn_services() {
 
     # Listening ports (common VPN ports)
     local ports
-    ports=$(ss -tlnp 2>/dev/null | awk 'NR>1 {print $4}' | grep -oP ':\K[0-9]+' | sort -un || true)
+    ports=$(ss -tlnp 2>/dev/null | awk 'NR>1 {print $4}' | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | sort -un)
     local vpn_ports=("51820" "1194" "443" "8443" "54321" "2053" "8080" "3128" "1080")
     local used_ports=()
     for vp in "${vpn_ports[@]}"; do
@@ -999,6 +999,28 @@ menu_bbr3() {
 }
 
 # ─────────────────────────────────────────────────────
+# Shared installers (used by Proxy & Tools and Server Tools)
+# ─────────────────────────────────────────────────────
+install_gost() {
+    if command -v gost &>/dev/null; then
+        print_info "GOST is already installed"
+    else
+        print_info "Installing GOST..."
+        bash <(curl -fsSL "$GOST_INSTALL_URL") --install
+    fi
+}
+
+install_cfwarp() {
+    print_info "Installing CFWarp..."
+    wget -q -O "$TMP_ROOT/CFwarp.sh" "$CFWARP_INSTALL_URL" && bash "$TMP_ROOT/CFwarp.sh" <<< $'1\n1\n3'
+}
+
+install_warp_proxy() {
+    print_info "Installing WARP Proxy..."
+    bash <(curl -fsSL "$WARP_PROXY_INSTALL_URL")
+}
+
+# ─────────────────────────────────────────────────────
 # Proxy & Tools Menu
 # ─────────────────────────────────────────────────────
 menu_proxy_tools() {
@@ -1076,22 +1098,9 @@ menu_proxy_tools() {
                     echo "  HTTP:   $proxy_user:$proxy_pass@<your-ip>:$proxy_http"
                 fi
                 ;;
-            4)
-                if command -v gost &>/dev/null; then
-                    print_info "GOST is already installed"
-                else
-                    print_info "Installing GOST..."
-                    bash <(curl -fsSL "$GOST_INSTALL_URL") --install
-                fi
-                ;;
-            5)
-                print_info "Installing CFWarp..."
-                wget -q -O "$TMP_ROOT/CFwarp.sh" "$CFWARP_INSTALL_URL" && bash "$TMP_ROOT/CFwarp.sh" <<< $'1\n1\n3'
-                ;;
-            6)
-                print_info "Installing WARP Proxy..."
-                bash <(curl -fsSL "$WARP_PROXY_INSTALL_URL")
-                ;;
+            4) install_gost ;;
+            5) install_cfwarp ;;
+            6) install_warp_proxy ;;
             *) print_error "Invalid option" ;;
         esac
         echo ""
@@ -1120,7 +1129,8 @@ menu_server_tools() {
         echo "  7)  Install CFWarp"
         echo "  8)  Install WARP Proxy (port 4000)"
         echo "  9)  Proxy & Tools"
-        echo " 10)  Uninstall VPN Services"
+        echo " 10)  System Extras (Swap & DNS)"
+        echo " 11)  Uninstall VPN Services"
         echo ""
         read -r -p "Select option: " choice || return 0
         case $choice in
@@ -1134,24 +1144,12 @@ menu_server_tools() {
                 ;;
             4) menu_xanmod ;;
             5) menu_bbr3 ;;
-            6)
-                if command -v gost &>/dev/null; then
-                    print_info "GOST is already installed"
-                else
-                    print_info "Installing GOST..."
-                    bash <(curl -fsSL "$GOST_INSTALL_URL") --install
-                fi
-                ;;
-            7)
-                print_info "Installing CFWarp..."
-                wget -q -O "$TMP_ROOT/CFwarp.sh" "$CFWARP_INSTALL_URL" && bash "$TMP_ROOT/CFwarp.sh" <<< $'1\n1\n3'
-                ;;
-            8)
-                print_info "Installing WARP Proxy..."
-                bash <(curl -fsSL "$WARP_PROXY_INSTALL_URL")
-                ;;
+            6) install_gost ;;
+            7) install_cfwarp ;;
+            8) install_warp_proxy ;;
             9) menu_proxy_tools ;;
-            10) menu_uninstall ;;
+            10) menu_system_extras ;;
+            11) menu_uninstall ;;
             *) print_error "Invalid option" ;;
         esac
         echo ""
@@ -1217,6 +1215,418 @@ menu_vpn_servers() {
 }
 
 # ─────────────────────────────────────────────────────
+# Service Management
+# ─────────────────────────────────────────────────────
+_service_kind() {
+    local name="$1"
+    if command -v docker &>/dev/null && grep -qx "$name" < <(docker ps -a --format '{{.Names}}' 2>/dev/null); then
+        echo "docker"
+    elif grep -q . < <(systemctl list-unit-files --no-legend "$name.service" 2>/dev/null); then
+        echo "systemd"
+    fi
+}
+
+_ask_service_name() {
+    local name
+    read -r -p "Service or container name: " name || return 1
+    [[ -n "$name" ]] || return 1
+    echo "$name"
+}
+
+list_services() {
+    print_section "Systemd services"
+    local unit state found=0
+    local units=("wg-quick@wg0" "wireguard" "openvpn" "ocserv" "x-ui" "3x-ui" "pritunl" \
+                 "softether" "hysteria" "naiveproxy" "juicity" "hiddify" "marzban" "docker")
+    for unit in "${units[@]}"; do
+        if grep -q . < <(systemctl list-unit-files --no-legend "$unit.service" 2>/dev/null); then
+            state=$(systemctl is-active "$unit" 2>/dev/null || true)
+            printf "  %-20s %s\n" "$unit" "${state:-unknown}"
+            found=1
+        fi
+    done
+    [[ $found -eq 0 ]] && echo "  No known VPN service units found."
+
+    if command -v docker &>/dev/null; then
+        print_section "Docker containers"
+        local containers
+        containers=$(docker ps -a --format '  {{.Names}}  {{.Status}}  ({{.Image}})' 2>/dev/null || true)
+        if [[ -n "$containers" ]]; then
+            echo "$containers"
+        else
+            echo "  No containers found."
+        fi
+    fi
+}
+
+service_action() {
+    local action="$1" name kind
+    name=$(_ask_service_name) || return 0
+    kind=$(_service_kind "$name")
+    case "$kind" in
+        docker)  docker "$action" "$name" ;;
+        systemd) systemctl "$action" "$name" ;;
+        *)       print_error "No systemd service or Docker container named '$name'." ;;
+    esac
+}
+
+service_status() {
+    local name kind
+    name=$(_ask_service_name) || return 0
+    kind=$(_service_kind "$name")
+    case "$kind" in
+        docker)  docker ps -a --filter "name=^${name}$" --format '{{.Names}}  {{.Status}}  ({{.Image}})' ;;
+        systemd) systemctl status "$name" --no-pager -l 2>&1 | head -30 ;;
+        *)       print_error "No systemd service or Docker container named '$name'." ;;
+    esac
+}
+
+service_logs() {
+    local name kind
+    name=$(_ask_service_name) || return 0
+    kind=$(_service_kind "$name")
+    case "$kind" in
+        docker)  docker logs --tail 40 "$name" 2>&1 || true ;;
+        systemd) journalctl -u "$name" -n 40 --no-pager 2>/dev/null || true ;;
+        *)       print_error "No systemd service or Docker container named '$name'." ;;
+    esac
+}
+
+menu_services() {
+    while true; do
+        clear_screen
+        print_header
+        echo -e "${BOLD}Manage Services${NC}"
+        echo ""
+        echo "  1)  Back"
+        echo "  2)  List VPN services & containers"
+        echo "  3)  Start service"
+        echo "  4)  Stop service"
+        echo "  5)  Restart service"
+        echo "  6)  Show status"
+        echo "  7)  Show logs (last 40 lines)"
+        echo ""
+        read -r -p "Select option: " choice || return 0
+        case $choice in
+            1) return ;;
+            2) list_services ;;
+            3) service_action start ;;
+            4) service_action stop ;;
+            5) service_action restart ;;
+            6) service_status ;;
+            7) service_logs ;;
+            *) print_error "Invalid option" ;;
+        esac
+        echo ""
+        read -r -p "Press Enter to continue..." || true
+    done
+}
+
+# ─────────────────────────────────────────────────────
+# Firewall (ufw)
+# ─────────────────────────────────────────────────────
+_ensure_ufw() {
+    if ! command -v ufw &>/dev/null; then
+        print_info "Installing ufw..."
+        install_pkg ufw
+    fi
+    if ! command -v ufw &>/dev/null; then
+        print_error "ufw is not available on this system."
+        return 1
+    fi
+}
+
+menu_firewall() {
+    while true; do
+        clear_screen
+        print_header
+        echo -e "${BOLD}Firewall (ufw)${NC}"
+        echo ""
+        echo "  1)  Back"
+        echo "  2)  Show status & rules"
+        echo "  3)  Allow a port"
+        echo "  4)  Delete a rule"
+        echo "  5)  Enable firewall"
+        echo "  6)  Disable firewall"
+        echo ""
+        read -r -p "Select option: " choice || return 0
+        case $choice in
+            1) return ;;
+            2)
+                _ensure_ufw && ufw status numbered
+                ;;
+            3)
+                if _ensure_ufw; then
+                    read -r -p "Port (1-65535): " fw_port || continue
+                    valid_port "$fw_port" || { print_error "Invalid port."; continue; }
+                    read -r -p "Protocol [any/tcp/udp] (default: any): " fw_proto || continue
+                    case "${fw_proto:-any}" in
+                        any)     ufw allow "$fw_port" ;;
+                        tcp|udp) ufw allow "$fw_port/$fw_proto" ;;
+                        *)       print_error "Protocol must be any, tcp or udp." ;;
+                    esac
+                fi
+                ;;
+            4)
+                if _ensure_ufw; then
+                    ufw status numbered
+                    read -r -p "Rule number to delete: " fw_num || continue
+                    [[ "$fw_num" =~ ^[0-9]+$ ]] || { print_error "Invalid rule number."; continue; }
+                    ufw delete "$fw_num"
+                fi
+                ;;
+            5)
+                if _ensure_ufw; then
+                    print_warn "Enabling ufw can lock you out of SSH if port 22 is not allowed."
+                    read -r -p "Allow SSH first and enable? (y/N): " fw_confirm || continue
+                    if [[ "$fw_confirm" =~ ^[Yy]$ ]]; then
+                        ufw allow OpenSSH 2>/dev/null || ufw allow 22/tcp
+                        ufw --force enable
+                    fi
+                fi
+                ;;
+            6)
+                _ensure_ufw && ufw disable
+                ;;
+            *) print_error "Invalid option" ;;
+        esac
+        echo ""
+        read -r -p "Press Enter to continue..." || true
+    done
+}
+
+# ─────────────────────────────────────────────────────
+# Backup & Restore
+# ─────────────────────────────────────────────────────
+BACKUP_DIR="${BACKUP_DIR:-/root/lazy-vpn-backups}"
+
+_backup_paths() {
+    local p
+    for p in /etc/wireguard /etc/openvpn /etc/ocserv /etc/x-ui /usr/local/x-ui \
+             /opt/marzban /etc/amnezia /opt/hiddify /opt/pasarguard-panel "$DOCKER_ROOT"; do
+        [[ -e "$p" ]] && echo "$p"
+    done
+}
+
+backup_create() {
+    local paths
+    mapfile -t paths < <(_backup_paths)
+    if [[ ${#paths[@]} -eq 0 ]]; then
+        print_warn "No VPN configuration files found to back up."
+        return 0
+    fi
+    mkdir -p "$BACKUP_DIR"
+    local file
+    file="$BACKUP_DIR/lazy-vpn-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    if tar czf "$file" "${paths[@]}" 2>/dev/null; then
+        print_success "Backup created: $file ($(du -h "$file" | cut -f1))"
+        echo "  Included: ${paths[*]}"
+        echo "  Note: Docker volumes (/var/lib/docker) are not included."
+    else
+        rm -f "$file"
+        print_error "Backup failed."
+    fi
+}
+
+backup_list() {
+    local files=() i=1 f
+    mapfile -t files < <(find "$BACKUP_DIR" -maxdepth 1 -name 'lazy-vpn-backup-*.tar.gz' 2>/dev/null | sort)
+    if [[ ${#files[@]} -eq 0 ]]; then
+        print_info "No backups in $BACKUP_DIR."
+        return 0
+    fi
+    print_section "Backups in $BACKUP_DIR"
+    for f in "${files[@]}"; do
+        printf "  %2d) %s (%s)\n" "$i" "$(basename "$f")" "$(du -h "$f" | cut -f1)"
+        ((i++))
+    done
+    return 0
+}
+
+backup_restore() {
+    local files=() f num
+    mapfile -t files < <(find "$BACKUP_DIR" -maxdepth 1 -name 'lazy-vpn-backup-*.tar.gz' 2>/dev/null | sort)
+    if [[ ${#files[@]} -eq 0 ]]; then
+        print_info "No backups in $BACKUP_DIR."
+        return 0
+    fi
+    backup_list
+    echo ""
+    read -r -p "Number to restore: " num || return 0
+    if ! [[ "$num" =~ ^[0-9]+$ ]] || (( num < 1 || num > ${#files[@]} )); then
+        print_error "Invalid number."
+        return 0
+    fi
+    f="${files[$((num - 1))]}"
+    print_warn "This will overwrite existing configuration with the contents of:"
+    echo "  $f"
+    read -r -p "Type 'RESTORE' to continue: " confirm || return 0
+    if [[ "$confirm" == "RESTORE" ]]; then
+        tar xzf "$f" -C /
+        print_success "Restore finished. Restart the affected services."
+    else
+        print_info "Cancelled."
+    fi
+}
+
+menu_backup() {
+    while true; do
+        clear_screen
+        print_header
+        echo -e "${BOLD}Backup & Restore${NC}"
+        echo ""
+        echo "  Backup directory: $BACKUP_DIR"
+        echo ""
+        echo "  1)  Back"
+        echo "  2)  Create backup"
+        echo "  3)  List backups"
+        echo "  4)  Restore a backup"
+        echo ""
+        read -r -p "Select option: " choice || return 0
+        case $choice in
+            1) return ;;
+            2) backup_create ;;
+            3) backup_list ;;
+            4) backup_restore ;;
+            *) print_error "Invalid option" ;;
+        esac
+        echo ""
+        read -r -p "Press Enter to continue..." || true
+    done
+}
+
+# ─────────────────────────────────────────────────────
+# System Extras (swap, DNS)
+# ─────────────────────────────────────────────────────
+swap_status() {
+    print_section "Swap"
+    swapon --show || true
+    free -h | awk 'NR==1 || /Swap/'
+}
+
+swap_create() {
+    local size
+    read -r -p "Swap size in GB [2]: " size || return 0
+    size="${size:-2}"
+    if ! [[ "$size" =~ ^[0-9]+$ ]] || (( size < 1 || size > 64 )); then
+        print_error "Size must be a number between 1 and 64."
+        return 0
+    fi
+    if [[ -e /swapfile ]]; then
+        print_warn "/swapfile already exists. Remove it first (option 4)."
+        return 0
+    fi
+    print_info "Creating ${size}G swap file..."
+    if ! fallocate -l "${size}G" /swapfile 2>/dev/null; then
+        dd if=/dev/zero of=/swapfile bs=1M count=$((size * 1024)) status=none
+    fi
+    chmod 600 /swapfile
+    mkswap /swapfile &>/dev/null
+    swapon /swapfile
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    print_success "Swap enabled (${size}G)."
+}
+
+swap_remove() {
+    if [[ -e /swapfile ]]; then
+        swapoff /swapfile 2>/dev/null || true
+        sed -i '\|^/swapfile|d' /etc/fstab
+        rm -f /swapfile
+        print_info "Swap file removed."
+    else
+        print_info "No /swapfile found."
+    fi
+}
+
+dns_show() {
+    print_section "Current DNS"
+    if command -v resolvectl &>/dev/null; then
+        resolvectl dns 2>/dev/null || true
+    fi
+    grep -E '^nameserver' /etc/resolv.conf 2>/dev/null || echo "  No nameserver entries."
+}
+
+dns_set() {
+    local ip1="$1" ip2="$2"
+    if systemctl is-active --quiet systemd-resolved 2>/dev/null; then
+        mkdir -p /etc/systemd/resolved.conf.d
+        printf '[Resolve]\nDNS=%s %s\nFallbackDNS=\n' "$ip1" "$ip2" > /etc/systemd/resolved.conf.d/lazy-vpn-dns.conf
+        systemctl restart systemd-resolved
+    else
+        if [[ -L /etc/resolv.conf ]]; then
+            rm -f /etc/resolv.conf
+        fi
+        printf 'nameserver %s\nnameserver %s\n' "$ip1" "$ip2" > /etc/resolv.conf
+    fi
+    print_success "DNS set to $ip1, $ip2"
+}
+
+dns_reset() {
+    rm -f /etc/systemd/resolved.conf.d/lazy-vpn-dns.conf
+    if systemctl is-active --quiet systemd-resolved 2>/dev/null; then
+        systemctl restart systemd-resolved
+        print_info "Custom DNS removed; systemd-resolved is back to its defaults."
+    else
+        print_warn "systemd-resolved is not running; edit /etc/resolv.conf manually if needed."
+    fi
+}
+
+menu_system_extras() {
+    while true; do
+        clear_screen
+        print_header
+        echo -e "${BOLD}System Extras${NC}"
+        echo ""
+        echo "  1)  Back"
+        echo "  2)  Show swap & DNS status"
+        echo "  3)  Create swap file"
+        echo "  4)  Remove swap file"
+        echo "  5)  Set DNS"
+        echo "  6)  Reset DNS"
+        echo ""
+        read -r -p "Select option: " choice || return 0
+        case $choice in
+            1) return ;;
+            2) swap_status; dns_show ;;
+            3) swap_create ;;
+            4) swap_remove ;;
+            5)
+                echo ""
+                echo "  1) Cloudflare  (1.1.1.1, 1.0.0.1)"
+                echo "  2) Google      (8.8.8.8, 8.8.4.4)"
+                echo "  3) Quad9       (9.9.9.9, 149.112.112.112)"
+                echo "  4) Shecan      (178.22.122.100, 185.51.200.2)"
+                echo "  5) Radar       (10.202.10.202, 10.202.10.102)"
+                echo "  6) Custom"
+                read -r -p "DNS preset: " dns_choice || continue
+                case "$dns_choice" in
+                    1) dns_set 1.1.1.1 1.0.0.1 ;;
+                    2) dns_set 8.8.8.8 8.8.4.4 ;;
+                    3) dns_set 9.9.9.9 149.112.112.112 ;;
+                    4) dns_set 178.22.122.100 185.51.200.2 ;;
+                    5) dns_set 10.202.10.202 10.202.10.102 ;;
+                    6)
+                        local d1 d2
+                        read -r -p "Primary DNS: " d1 || continue
+                        read -r -p "Secondary DNS (optional): " d2 || continue
+                        if [[ "$d1" =~ ^[0-9a-fA-F:.]+$ ]]; then
+                            dns_set "$d1" "${d2:-$d1}"
+                        else
+                            print_error "Invalid IP address."
+                        fi
+                        ;;
+                    *) print_error "Invalid option" ;;
+                esac
+                ;;
+            6) dns_reset ;;
+            *) print_error "Invalid option" ;;
+        esac
+        echo ""
+        read -r -p "Press Enter to continue..." || true
+    done
+}
+
+# ─────────────────────────────────────────────────────
 # Main Menu
 # ─────────────────────────────────────────────────────
 main_menu() {
@@ -1227,18 +1637,25 @@ main_menu() {
         echo "  1)  Server Info & Tools"
         echo "  2)  Install VPN Server"
         echo "  3)  Censorship Resistance"
-        echo "  4)  Quit"
+        echo "  4)  Manage Services"
+        echo "  5)  Firewall (ufw)"
+        echo "  6)  Backup & Restore"
+        echo "  7)  Quit"
         echo ""
         echo -e "  ${CYAN}GitHub:${NC} https://github.com/samsesh/lazy-vpn"
         echo -e "  ${CYAN}PasarGuard:${NC} https://github.com/PasarGuard"
         echo -e "  ${CYAN}AmneziaWG 2.0:${NC} https://amnezia.org/blog/amneziawg-2-0-available-for-self-hosted"
         echo ""
         read -r -p "Select option: " choice || return 0
+        # `|| true` keeps the menu alive when an installer fails under `set -e`
         case $choice in
-            1) menu_server_tools ;;
-            2) menu_vpn_servers ;;
-            3) menu_censorship_resistance ;;
-            4) clear; exit 0 ;;
+            1) menu_server_tools || true ;;
+            2) menu_vpn_servers || true ;;
+            3) menu_censorship_resistance || true ;;
+            4) menu_services || true ;;
+            5) menu_firewall || true ;;
+            6) menu_backup || true ;;
+            7) clear; exit 0 ;;
             *) print_error "Invalid option" ;;
         esac
     done
@@ -1247,6 +1664,27 @@ main_menu() {
 # ─────────────────────────────────────────────────────
 # Entry Point
 # ─────────────────────────────────────────────────────
+usage() {
+    cat <<EOF
+Lazy VPN - one-script VPN server setup for Ubuntu
+
+Usage: sudo bash lazy.sh [--help]
+
+Environment overrides:
+  DOCKER_ROOT  Docker install directory        (default: /docker)
+  TMP_ROOT     Temporary download directory    (default: /tmp/lazy)
+  PROXY_USER   SOCKS5/HTTP proxy username      (default: lazyvpn)
+  PROXY_PASS   SOCKS5/HTTP proxy password      (default: lazyvpn)
+  BACKUP_DIR   Backup & restore directory      (default: /root/lazy-vpn-backups)
+
+Docs: https://github.com/samsesh/lazy-vpn
+EOF
+}
+
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+esac
+
 check_root
 check_os
 check_dependencies

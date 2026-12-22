@@ -15,6 +15,10 @@ Setting up a VPN or proxy server usually means collecting a dozen installer URLs
 
 - **30+ VPN & proxy tools** in one menu
 - **Auto-detection** of existing VPN services before install
+- **Service manager** - start, stop, restart and read logs of installed services and Docker containers
+- **Firewall helper** - `ufw` rules, open ports, enable/disable with an SSH guard
+- **Backup & restore** - snapshot VPN configuration to `/root/lazy-vpn-backups`
+- **System extras** - swap file and DNS presets (Cloudflare, Google, Quad9, Shecan, Radar)
 - **Multi-distro** support (Ubuntu, Debian, Arch, Fedora, and more; Ubuntu is the primary target)
 - **Uninstaller** — remove any service cleanly
 - **Docker & non-Docker** options for most services
@@ -71,6 +75,7 @@ Main Menu
 │   ├── BBR3 TCP Congestion Control
 │   ├── GOST / CFWarp / WARP
 │   ├── Proxy & Tools (MTProxy, SOCKS5/HTTP)
+│   ├── System Extras (swap file, DNS presets)
 │   └── Uninstaller
 ├── 2) Install VPN Server
 │   ├── WireGuard (standard / Docker)
@@ -86,7 +91,18 @@ Main Menu
 │       ├── AmneziaWG 2.0 (kernel module + setup guide)
 │       └── AmneziaVPN Client info
 ├── 3) Censorship Resistance (shortcut to the same menu)
-└── 4) Quit
+├── 4) Manage Services
+│   ├── List VPN services & Docker containers
+│   ├── Start / stop / restart
+│   └── Status & logs (last 40 lines)
+├── 5) Firewall (ufw)
+│   ├── Show numbered rules
+│   ├── Allow a port / delete a rule
+│   └── Enable / disable (allows SSH first)
+├── 6) Backup & Restore
+│   ├── Create / list / restore snapshots
+│   └── Stored in /root/lazy-vpn-backups
+└── 7) Quit
 ```
 
 ## Supported protocols & tools
@@ -157,13 +173,21 @@ Other tools: [Hiddify](https://github.com/hiddify/hiddify-config/) (multi-protoc
 
 Remove any installed VPN service cleanly: WireGuard, OpenVPN, OpenConnect, X-UI / 3X-UI, Marzban, SoftEther, Hiddify, GOST, Docker, or **Remove ALL** for complete cleanup.
 
-Default configuration paths are overridable with environment variables when launching the script:
+## Maintenance & operations
+
+- **Manage Services** (main menu 4) - lists known VPN units and every Docker container, then starts, stops or restarts one by name and shows its status or the last 40 log lines. Handy when a panel stopped or an installer half-succeeded (for example a missing `pritunl.service`).
+- **Firewall** (main menu 5) - wraps `ufw`: show numbered rules, allow a port (any/tcp/udp), delete a rule, enable or disable. Enabling allows OpenSSH first so you do not lock yourself out.
+- **Backup & Restore** (main menu 6) - archives the VPN config directories that exist (`/etc/wireguard`, `/etc/openvpn`, `/etc/ocserv`, `/etc/x-ui`, `/opt/marzban`, `/docker`, ...) into `/root/lazy-vpn-backups`, and restores one after you type `RESTORE`. Docker volumes under `/var/lib/docker` are not included.
+- **System Extras** (Server Info & Tools) - create or remove a swap file, and switch DNS resolvers (Cloudflare, Google, Quad9, Shecan, Radar or custom) via `systemd-resolved` when it is active.
+
+Default configuration paths are overridable with environment variables when launching the script (`sudo bash lazy.sh --help` prints them all):
 
 | Variable | Default | Used for |
 |----------|---------|----------|
 | `DOCKER_ROOT` | `/docker` | Docker-based install directories |
 | `TMP_ROOT` | `/tmp/lazy` | Temporary clone/download directory |
 | `PROXY_USER` / `PROXY_PASS` | `lazyvpn` / `lazyvpn` | SOCKS5/HTTP proxy defaults — change these before exposing the proxy |
+| `BACKUP_DIR` | `/root/lazy-vpn-backups` | Backup & Restore snapshot directory |
 
 ## Troubleshooting
 
@@ -178,6 +202,9 @@ Default configuration paths are overridable with environment variables when laun
 | XanMod will not boot | Secure Boot must be disabled in BIOS/UEFI; the menu includes a status check |
 | BBR settings not active | Reboot after enabling, then check `sysctl -n net.ipv4.tcp_congestion_control` |
 | SSH dropped mid-install | Re-attach the tmux session with `tmux attach -d -t lazy` |
+| Panel installed but its service is not running | Main menu → Manage Services → Show logs, then restart it there |
+| Locked out of SSH after enabling ufw | Use the provider's console/VNC and run `ufw allow 22/tcp` (or your SSH port) |
+| DNS changes have no effect | Check `resolvectl status`; when systemd-resolved is not running the script edits `/etc/resolv.conf` directly |
 | Need to undo an install | Server Info & Tools → Uninstall VPN Services |
 
 ## Breaking changes
