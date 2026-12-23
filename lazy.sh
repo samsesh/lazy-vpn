@@ -113,7 +113,13 @@ check_dependencies() {
             install_pkg "$dep"
         fi
     done
+    # Scripts downloaded here run as root, so never reuse a dir someone else controls.
+    if [[ -L "$TMP_ROOT" || ( -e "$TMP_ROOT" && ! -O "$TMP_ROOT" ) ]]; then
+        print_error "$TMP_ROOT is a symlink or owned by another user; remove it or set TMP_ROOT."
+        exit 1
+    fi
     mkdir -p "$TMP_ROOT"
+    chmod 700 "$TMP_ROOT"
 }
 
 # ─────────────────────────────────────────────────────
@@ -1060,6 +1066,7 @@ menu_proxy_tools() {
 
                     echo "TAG=$mtproxy_tag" > "$mtproxy_path/config.env"
                     echo "SECRET=$mtproxy_secret" >> "$mtproxy_path/config.env"
+                    chmod 600 "$mtproxy_path/config.env"
                     sed -i "s/443:443/$mtproxy_port:443/g" "$mtproxy_path/docker-compose.yml"
 
                     (cd "$mtproxy_path" && docker compose up -d)
