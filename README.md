@@ -74,7 +74,7 @@ Main Menu
 │   ├── XanMod Kernel (with Secure Boot check)
 │   ├── BBR3 TCP Congestion Control
 │   ├── GOST / CFWarp / WARP
-│   ├── Proxy & Tools (MTProxy, SOCKS5/HTTP)
+│   ├── Proxy & Tools (MTProxy, MTProxyMax, SOCKS5/HTTP)
 │   ├── System Extras (swap file, DNS presets)
 │   └── Uninstaller
 ├── 2) Install VPN Server
@@ -144,6 +144,7 @@ Main Menu
 | WARP Proxy | Cloudflare WARP on port 4000 | No |
 | [X-Panel SSH](https://github.com/xpanel-cp/XPanel-SSH-User-Management) | SSH user management | No |
 | Telegram MTProxy | Telegram proxy | Yes |
+| [MTProxyMax](https://github.com/SamNet-dev/MTProxyMax) | Telegram MTProto proxy manager (telemt engine) | Yes |
 | SOCKS5/HTTP Proxy | 3proxy-based proxy server | Yes |
 
 ## Censorship resistance
