@@ -23,6 +23,7 @@ PROXY_PASS="${PROXY_PASS:-lazyvpn}"
 GOST_INSTALL_URL="https://github.com/samsesh/gost/raw/master/install.sh"
 CFWARP_INSTALL_URL="https://gitlab.com/rwkgyg/CFwarp/raw/main/CFwarp.sh"
 WARP_PROXY_INSTALL_URL="https://gist.githubusercontent.com/hamid-gh98/dc5dd9b0cc5b0412af927b1ccdb294c7/raw/install_warp_proxy.sh"
+MTPROXYMAX_INSTALL_URL="https://raw.githubusercontent.com/SamNet-dev/MTProxyMax/main/install.sh"
 
 clear_screen() { command clear 2>/dev/null || true; }
 valid_port()   { [[ "$1" =~ ^[0-9]+$ ]] && (( "$1" >= 1 && "$1" <= 65535 )); }
@@ -1020,6 +1021,11 @@ install_warp_proxy() {
     bash <(curl -fsSL "$WARP_PROXY_INSTALL_URL")
 }
 
+install_mtproxymax() {
+    print_info "Installing MTProxyMax..."
+    bash <(curl -fsSL "$MTPROXYMAX_INSTALL_URL")
+}
+
 # ─────────────────────────────────────────────────────
 # Proxy & Tools Menu
 # ─────────────────────────────────────────────────────
@@ -1035,6 +1041,7 @@ menu_proxy_tools() {
         echo "  4)  Install GOST"
         echo "  5)  Install CFWarp"
         echo "  6)  Install WARP Proxy (port 4000)"
+        echo "  7)  MTProxyMax (Telegram MTProto proxy)"
         echo ""
         read -r -p "Select option: " choice || return 0
         case $choice in
@@ -1101,6 +1108,11 @@ menu_proxy_tools() {
             4) install_gost ;;
             5) install_cfwarp ;;
             6) install_warp_proxy ;;
+            7)
+                if confirm_install "MTProxyMax"; then
+                    install_mtproxymax
+                fi
+                ;;
             *) print_error "Invalid option" ;;
         esac
         echo ""
